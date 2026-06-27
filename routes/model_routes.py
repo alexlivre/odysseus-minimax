@@ -257,7 +257,7 @@ _PROVIDER_CURATED = {
         "deepseek-chat", "deepseek-reasoner",
     ],
     "minimax": [
-        "MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5", "image-01",
+        "MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.5",
     ],
     "groq": [
         "openai/gpt-oss-120b", "openai/gpt-oss-20b",
@@ -824,11 +824,6 @@ def _probe_endpoint(base_url: str, api_key: str = None, timeout: int = 5) -> Lis
                 for _e in _PROVIDER_CURATED.get(_ck, []):
                     if _e not in set(models) and not any(m.startswith(_e) for m in models):
                         models.append(_e)
-            # MiniMax: image-01 is served via /v1/image_generation (not /v1/models),
-            # so add it explicitly when the endpoint is MiniMax.
-            if _host_match(base, "minimax.io", "minimaxi.com"):
-                if "image-01" not in set(models):
-                    models.append("image-01")
             return [m for m in models if _is_chat_model(m)]
     except httpx.HTTPStatusError as e:
         if e.response is not None and _is_loading_model_response(e.response):
