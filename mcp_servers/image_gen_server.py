@@ -85,7 +85,20 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
             if not model_spec:
                 return [TextContent(type="text", text="Error: No image model found. Configure one in Admin.")]
 
-        url, model_id, headers = _resolve_model(model_spec)
+        # Try resolving the specified model; fall back to auto-detect if it fails
+        try:
+            url, model_id, headers = _resolve_model(model_spec)
+        except ValueError:
+            model_spec = ""
+            for candidate in ("image-01", "gpt-image-1.5", "gpt-image-1", "dall-e-3"):
+                try:
+                    url, model_id, headers = _resolve_model(candidate)
+                    model_spec = candidate
+                    break
+                except ValueError:
+                    continue
+            if not model_spec:
+                return [TextContent(type="text", text=f"Error: Model '{arguments.get('model', '')}' not found and no image model available. Configure one in Admin.")]
 
         base_url = url.replace("/chat/completions", "").replace("/v1/messages", "").rstrip("/")
         is_minimax = "minimax.io" in url or "minimaxi.com" in url or "minimax" in model_id.lower()

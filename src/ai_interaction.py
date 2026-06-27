@@ -955,12 +955,22 @@ async def do_generate_image(content: str, session_id: Optional[str] = None, owne
         if not model_spec:
             return {"error": "No image model found. Configure one in Admin → Image Generation."}
 
-    # Resolve the model to find the right endpoint
+    # Resolve the model to find the right endpoint; fall back to auto-detect if it fails
     try:
         url, model_id, headers = _resolve_model(model_spec, owner=owner)
     except ValueError:
-        return {"error": f"No endpoint found with image model '{model_spec}'. "
-                "Configure an OpenAI-compatible endpoint with image generation support."}
+        # Specified model not found — try auto-detect
+        model_spec = ""
+        for candidate in ("image-01", "gpt-image-1.5", "gpt-image-1", "dall-e-3"):
+            try:
+                url, model_id, headers = _resolve_model(candidate, owner=owner)
+                model_spec = candidate
+                break
+            except ValueError:
+                continue
+        if not model_spec:
+            return {"error": f"No endpoint found with image model '{arguments.get('model', '')}'. "
+                    "Configure an OpenAI-compatible endpoint with image generation support."}
 
     # Detect if this is a GPT image model vs DALL-E vs local diffusion vs MiniMax
     is_gpt_image = "gpt-image" in model_id.lower()

@@ -749,27 +749,28 @@ async function initImageSettings() {
   try {
     const modelsRes = await fetch('/api/models', { credentials: 'same-origin' });
     const modelsData = await modelsRes.json();
-    // Inpaint-compat allowlist — image gen here is scoped to inpainting only,
-    // so DALL-E / GPT-Image-1 (no inpaint API) are excluded. Currently:
-    //   - any model with 'inpaint' in the id
-    //   - Stable Diffusion 3.5 Medium (inpaint via diffusers pipeline)
-    const _isInpaintModel = (mid) => {
+    // Image generation model allowlist — matches both inpainting models
+    // and cloud image-gen models (DALL-E, GPT-Image, MiniMax image-01, etc.)
+    const _isImageModel = (mid) => {
       const lower = String(mid || '').toLowerCase();
       return lower.includes('inpaint')
         || lower.includes('3.5-medium')
         || lower.includes('3-5-medium')
-        || lower.includes('sd-3.5-med');
+        || lower.includes('sd-3.5-med')
+        || lower.includes('image-01')
+        || lower.includes('gpt-image')
+        || lower.includes('dall-e');
     };
     const imageModels = [];
     (modelsData.items || []).forEach(item => {
       (item.models || []).forEach(mid => {
-        if (_isInpaintModel(mid)) imageModels.push(mid);
+        if (_isImageModel(mid)) imageModels.push(mid);
       });
     });
     sortModelIds(imageModels).forEach(mid => { const opt = document.createElement('option'); opt.value = mid; opt.textContent = mid; modelSel.appendChild(opt); });
     // Hardcoded fallbacks shown as "(not detected)" so users know what to
-    // download/serve to enable inpaint here.
-    ['stable-diffusion-3.5-medium', 'stable-diffusion-inpainting'].forEach(mid => {
+    // configure to enable image generation.
+    ['image-01', 'stable-diffusion-3.5-medium', 'stable-diffusion-inpainting'].forEach(mid => {
       if (!imageModels.includes(mid)) { const opt = document.createElement('option'); opt.value = mid; opt.textContent = mid + ' (not detected)'; modelSel.appendChild(opt); }
     });
   } catch (e) { console.warn('Failed to load models for image settings', e); }
