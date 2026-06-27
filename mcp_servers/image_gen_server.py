@@ -1,7 +1,7 @@
 """
 image_gen_server.py
 
-MCP server exposing image generation via OpenAI-compatible APIs.
+MCP server exposing image generation via OpenAI-compatible and MiniMax APIs.
 """
 
 import asyncio
@@ -34,6 +34,10 @@ async def list_tools() -> list[Tool]:
                     "model": {"type": "string", "description": "Model name (auto-detects if omitted)"},
                     "size": {"type": "string", "description": "Image size (default 1024x1024)"},
                     "quality": {"type": "string", "description": "Quality: low, medium, high, auto (default medium)"},
+                    "aspect_ratio": {"type": "string", "description": "Aspect ratio for MiniMax image-01: 1:1, 16:9, 4:3, 3:2, 2:3, 3:4, 9:16, 21:9. Default 1:1."},
+                    "n": {"type": "integer", "description": "Number of images 1-9 (MiniMax image-01 only). Default 1."},
+                    "seed": {"type": "integer", "description": "Seed for reproducibility (MiniMax image-01 only)."},
+                    "prompt_optimizer": {"type": "boolean", "description": "Auto-optimize prompt (MiniMax image-01 only). Default false."},
                 },
                 "required": ["prompt"],
             },
@@ -71,7 +75,7 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         # Auto-detect best available image model
         if not model_spec:
-            for candidate in ("gpt-image-1.5", "gpt-image-1", "dall-e-3"):
+            for candidate in ("image-01", "gpt-image-1.5", "gpt-image-1", "dall-e-3"):
                 try:
                     _resolve_model(candidate)
                     model_spec = candidate
@@ -83,8 +87,105 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         url, model_id, headers = _resolve_model(model_spec)
 
-        is_gpt_image = "gpt-image" in model_id.lower()
         base_url = url.replace("/chat/completions", "").replace("/v1/messages", "").rstrip("/")
+        is_minimax = "minimax.io" in url or "minimaxi.com" in url or "minimax" in model_id.lower()
+
+        # ── MiniMax image-01 path ──
+        if is_minimax:
+            images_url = base_url + "/v1/image_generation"
+            aspect_ratio = arguments.get("aspect_ratio", "1:1")
+            valid_ratios = {"1:1", "16:9", "4:3", "3:2", "2:3", "3:4", "9:16", "21:9"}
+            if aspect_ratio not in valid_ratios:
+                aspect_ratio = "1:1"
+            n = min(max(int(arguments.get("n", 1)), 1), 9)
+            seed = arguments.get("seed")
+            prompt_optimizer = arguments.get("prompt_optimizer", False)
+
+            if len(prompt) > 1500:
+                prompt = prompt[:1500]
+
+            payload = {
+                "model": "image-01",
+                "prompt": prompt,
+                "aspect_ratio": aspect_ratio,
+                "response_format": "base64",
+                "n": n,
+                "prompt_optimizer": prompt_optimizer,
+            }
+            if seed is not None:
+                payload["seed"] = seed
+
+            timeout_val = 120.0 if n > 3 else 60.0
+
+            async with httpx.AsyncClient(timeout=httpx.Timeout(connect=30.0, read=timeout_val, write=30.0, pool=30.0)) as client:
+                resp = await client.post(images_url, json=payload, headers=headers)
+
+                if resp.status_code != 200:
+                    error_text = resp.text[:500]
+                    return [TextContent(type="text", text=f"Error: MiniMax image generation failed ({resp.status_code}): {error_text}")]
+
+                data = resp.json()
+                base_resp = data.get("base_resp", {})
+                status_code = base_resp.get("status_code", -1)
+
+                if status_code == 1002:
+                    return [TextContent(type="text", text="Error: MiniMax rate limit (1002). Wait 60s and retry.")]
+                if status_code == 2056:
+                    return [TextContent(type="text", text="Error: MiniMax 5-hour quota exhausted (2056). Try later.")]
+                if status_code == 1026:
+                    return [TextContent(type="text", text="Error: MiniMax rejected prompt — sensitive content (1026).")]
+                if status_code == 2045:
+                    return [TextContent(type="text", text="Error: MiniMax growth limit (2045). Wait 30s and retry.")]
+                if status_code in (1004, 2049):
+                    return [TextContent(type="text", text="Error: MiniMax authentication failed. Check API key.")]
+                if status_code != 0:
+                    return [TextContent(type="text", text=f"Error: MiniMax error {status_code}: {base_resp.get('status_msg', 'unknown')}")]
+
+                images_data = data.get("data", {}).get("image_base64", [])
+                if not images_data:
+                    return [TextContent(type="text", text="Error: No images returned from MiniMax")]
+
+                img_dir = Path(GENERATED_IMAGES_DIR)
+                img_dir.mkdir(parents=True, exist_ok=True)
+
+                _pub_base = (get_setting("app_public_url", "") or "").rstrip("/")
+                saved_urls = []
+
+                for i, b64 in enumerate(images_data):
+                    filename = f"{uuid.uuid4().hex[:12]}.png"
+                    img_path = img_dir / filename
+                    img_path.write_bytes(base64.b64decode(b64))
+                    image_url = f"{_pub_base}/api/generated-image/{filename}"
+                    saved_urls.append(image_url)
+
+                    if i == 0:
+                        try:
+                            from src.database import SessionLocal, GalleryImage
+                            db = SessionLocal()
+                            db.add(GalleryImage(
+                                id=str(uuid.uuid4()),
+                                filename=filename,
+                                prompt=prompt,
+                                model="image-01",
+                                size=aspect_ratio,
+                                quality="standard",
+                            ))
+                            db.commit()
+                            db.close()
+                        except Exception:
+                            pass
+
+                result = (
+                    f"Generated {len(images_data)} image(s) for: {prompt[:100]}\n"
+                    f"Direct link: {saved_urls[0]}\n"
+                    f"model: image-01\naspect_ratio: {aspect_ratio}\nn: {len(images_data)}"
+                )
+                if len(images_data) > 1:
+                    result += f"\nall_links: {', '.join(saved_urls)}"
+                return [TextContent(type="text", text=result)]
+
+        # ── OpenAI-compatible path ──
+        is_gpt_image = "gpt-image" in model_id.lower()
         images_url = base_url + "/images/generations"
 
         valid_gpt_sizes = {"1024x1024", "1024x1536", "1536x1024", "auto"}

@@ -113,6 +113,8 @@ const _ENDPOINT_LABELS = [
   [/(^|\.)(generativelanguage|aiplatform)\.googleapis\.com$/i, "Google"],
   [/(^|\.)bedrock[\w.-]*\.amazonaws\.com$/i, "AWS Bedrock"],
   [/(^|\.)deepseek\.com$/i, "DeepSeek"],
+  [/(^|\.)minimax\.io$/i, "MiniMax"],
+  [/(^|\.)minimaxi\.com$/i, "MiniMax"],
   [/(^|\.)mistral\.ai$/i, "Mistral"],
   [/(^|\.)groq\.com$/i, "Groq"],
   [/(^|\.)together\.(ai|xyz)$/i, "Together"],

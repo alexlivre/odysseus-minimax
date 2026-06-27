@@ -913,7 +913,7 @@ async def do_generate_image(content: str, session_id: Optional[str] = None, owne
 
     # Auto-detect best available image model if still not set
     if not model_spec:
-        for candidate in ("gpt-image-1.5", "gpt-image-1", "dall-e-3"):
+        for candidate in ("image-01", "gpt-image-1.5", "gpt-image-1", "dall-e-3"):
             try:
                 _resolve_model(candidate, owner=owner)
                 model_spec = candidate
@@ -962,14 +962,18 @@ async def do_generate_image(content: str, session_id: Optional[str] = None, owne
         return {"error": f"No endpoint found with image model '{model_spec}'. "
                 "Configure an OpenAI-compatible endpoint with image generation support."}
 
-    # Detect if this is a GPT image model vs DALL-E vs local diffusion
+    # Detect if this is a GPT image model vs DALL-E vs local diffusion vs MiniMax
     is_gpt_image = "gpt-image" in model_id.lower()
     is_dalle = "dall-e" in model_id.lower()
-    is_local_diffusion = not is_gpt_image and not is_dalle
+    is_minimax = "minimax" in model_id.lower() or "minimax.io" in url or "minimaxi.com" in url
+    is_local_diffusion = not is_gpt_image and not is_dalle and not is_minimax
 
     # Build the images endpoint URL from the chat completions URL
     base_url = url.replace("/chat/completions", "").replace("/v1/messages", "").rstrip("/")
-    images_url = base_url + "/images/generations"
+    if is_minimax:
+        images_url = base_url + "/v1/image_generation"
+    else:
+        images_url = base_url + "/images/generations"
 
     # Validate size for cloud image models (local diffusion accepts any WxH)
     valid_gpt_sizes = {"1024x1024", "1024x1536", "1536x1024", "auto"}
@@ -979,19 +983,30 @@ async def do_generate_image(content: str, session_id: Optional[str] = None, owne
     elif is_dalle and size not in valid_dalle3_sizes:
         size = "1024x1024"
 
-    payload = {
-        "model": model_id,
-        "prompt": prompt,
-        "n": 1,
-        "size": size,
-    }
+    if is_minimax:
+        valid_ratios = {"1:1", "16:9", "4:3", "3:2", "2:3", "3:4", "9:16", "21:9"}
+        aspect_ratio = size if size in valid_ratios else "1:1"
+        payload = {
+            "model": "image-01",
+            "prompt": prompt[:1500],
+            "aspect_ratio": aspect_ratio,
+            "response_format": "base64",
+            "n": 1,
+        }
+    else:
+        payload = {
+            "model": model_id,
+            "prompt": prompt,
+            "n": 1,
+            "size": size,
+        }
 
-    # GPT image models and local diffusion support quality; DALL-E does not
-    if is_gpt_image or is_local_diffusion:
-        if quality in ("low", "medium", "high", "auto"):
-            payload["quality"] = quality
-        else:
-            payload["quality"] = "medium"
+        # GPT image models and local diffusion support quality; DALL-E does not
+        if is_gpt_image or is_local_diffusion:
+            if quality in ("low", "medium", "high", "auto"):
+                payload["quality"] = quality
+            else:
+                payload["quality"] = "medium"
 
     logger.info(f"Image generation: model={model_id}, size={size}, quality={quality}, prompt={prompt[:80]}")
 
@@ -1010,6 +1025,46 @@ async def do_generate_image(content: str, session_id: Optional[str] = None, owne
                 return {"error": f"Image generation failed ({resp.status_code}): {error_text}"}
 
             data = resp.json()
+
+            # MiniMax response handling
+            if is_minimax:
+                base_resp = data.get("base_resp", {})
+                status_code = base_resp.get("status_code", -1)
+                if status_code == 1002:
+                    return {"error": "MiniMax rate limit (1002). Wait 60s and retry."}
+                if status_code == 2056:
+                    return {"error": "MiniMax 5-hour quota exhausted (2056). Try later."}
+                if status_code == 1026:
+                    return {"error": "MiniMax rejected prompt — sensitive content (1026)."}
+                if status_code in (1004, 2049):
+                    return {"error": "MiniMax authentication failed. Check API key."}
+                if status_code != 0:
+                    return {"error": f"MiniMax error {status_code}: {base_resp.get('status_msg', 'unknown')}"}
+
+                images_data = data.get("data", {}).get("image_base64", [])
+                if not images_data:
+                    return {"error": "No images returned from MiniMax"}
+
+                b64 = images_data[0]
+                img_dir = Path(GENERATED_IMAGES_DIR)
+                img_dir.mkdir(parents=True, exist_ok=True)
+                filename = f"{uuid.uuid4().hex[:12]}.png"
+                img_path = img_dir / filename
+                img_path.write_bytes(base64.b64decode(b64))
+                image_url = f"/api/generated-image/{filename}"
+                image_id = _save_to_gallery(filename)
+
+                return {
+                    "results": f"Generated image for: {prompt[:100]}",
+                    "image_url": image_url,
+                    "image_id": image_id,
+                    "image_prompt": prompt,
+                    "image_model": "image-01",
+                    "image_size": aspect_ratio,
+                    "image_quality": "standard",
+                }
+
+            # OpenAI-compatible response handling
             images = data.get("data", [])
             if not images:
                 return {"error": "No images returned from API"}

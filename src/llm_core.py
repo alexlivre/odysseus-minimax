@@ -679,6 +679,8 @@ def _detect_provider(url: str) -> str:
         return "copilot"
     if _host_match(url, "mistral.ai"):
         return "mistral"
+    if _host_match(url, "minimax.io", "minimaxi.com"):
+        return "minimax"
     return "openai"
 
 
@@ -764,6 +766,7 @@ def _provider_label(url: str) -> str:
     from src.copilot import is_copilot_base
     if is_copilot_base(url): return "GitHub Copilot"
     if _host_match(url, "mistral.ai"): return "Mistral"
+    if _host_match(url, "minimax.io", "minimaxi.com"): return "MiniMax"
     if _host_match(url, "deepseek.com"): return "DeepSeek"
     if _host_match(url, "nvidia.com"): return "NVIDIA"
     if _host_match(url, "googleapis.com"): return "Google"
@@ -1869,7 +1872,7 @@ async def stream_llm(url: str, model: str, messages: List[Dict], temperature: fl
         }
         if _omit_temperature(provider, model):
             payload.pop("temperature", None)
-        if provider not in {"openrouter", "groq"}:
+        if provider not in {"openrouter", "groq", "minimax"}:
             payload["stream_options"] = {"include_usage": True}
         if max_tokens and max_tokens > 0:
             tok_key = "max_completion_tokens" if _uses_max_completion_tokens(model) else "max_tokens"
