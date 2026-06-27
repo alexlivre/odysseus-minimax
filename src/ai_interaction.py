@@ -986,7 +986,9 @@ async def do_generate_image(content: str, session_id: Optional[str] = None, owne
     # Build the images endpoint URL from the chat completions URL
     base_url = url.replace("/chat/completions", "").replace("/v1/messages", "").rstrip("/")
     if is_minimax:
-        images_url = base_url + "/v1/image_generation"
+        # Ensure /v1 is not duplicated — base_url may already end with /v1
+        img_base = base_url[:-3] if base_url.endswith("/v1") else base_url
+        images_url = img_base + "/v1/image_generation"
     else:
         images_url = base_url + "/images/generations"
 

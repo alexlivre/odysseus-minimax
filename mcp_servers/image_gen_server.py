@@ -105,7 +105,9 @@ async def call_tool(name: str, arguments: dict) -> list[TextContent]:
 
         # ── MiniMax image-01 path ──
         if is_minimax:
-            images_url = base_url + "/v1/image_generation"
+            # Ensure /v1 is not duplicated — base_url may already end with /v1
+            img_base = base_url[:-3] if base_url.endswith("/v1") else base_url
+            images_url = img_base + "/v1/image_generation"
             aspect_ratio = arguments.get("aspect_ratio", "1:1")
             valid_ratios = {"1:1", "16:9", "4:3", "3:2", "2:3", "3:4", "9:16", "21:9"}
             if aspect_ratio not in valid_ratios:
