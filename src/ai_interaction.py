@@ -117,6 +117,11 @@ def _resolve_model(spec: str, owner: Optional[str] = None) -> Tuple[str, str, Di
             provider = _detect_provider(base)
             headers = build_headers(api_key, base)
 
+            # MiniMax: image-01 is served via /v1/image_generation (not /v1/models),
+            # so resolve it directly without probing /v1/models.
+            if provider == "minimax" and model_name.lower() in ("image-01", "image1"):
+                return build_chat_url(base), "image-01", headers
+
             if provider == "anthropic":
                 # Anthropic: match against hardcoded model list
                 matched = None

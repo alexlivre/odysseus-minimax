@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 # Track active streams for partial-save safety net
 _active_streams: Dict[str, dict] = {}
-_IMAGE_MODEL_PREFIXES = ("gpt-image", "dall-e", "chatgpt-image")
+_IMAGE_MODEL_PREFIXES = ("gpt-image", "dall-e", "chatgpt-image", "image-")
 
 
 def _stream_set(session_id: str, **fields) -> None:
