@@ -38,9 +38,23 @@ Open `http://localhost:7000` when the containers are healthy. The first admin pa
 
 Native installs, GPU notes, Windows/macOS instructions, HTTPS, and configuration live in the [setup guide](docs/setup.md).
 
+### Quick Provider Setup
+
+```bash
+# MiniMax (text + image generation)
+/setup minimax sk-your-api-key
+
+# OpenAI
+/setup openai sk-proj-...
+
+# DeepSeek
+/setup deepseek sk-...
+```
+
 ## Features
 
 - **Chat + Agents** — local/API models, tools, MCP, files, shell, skills, and memory.
+- **Image Generation** — native support for OpenAI (DALL-E, GPT-Image), MiniMax (image-01), and local diffusion models.
 - **Cookbook** — hardware-aware model recommendations, downloads, and serving.
 - **Deep Research** — multi-step web research with source reading and report generation.
 - **Compare** — blind side-by-side model testing and synthesis.
@@ -48,6 +62,35 @@ Native installs, GPU notes, Windows/macOS instructions, HTTPS, and configuration
 - **Email** — IMAP/SMTP inbox with triage, tags, summaries, reminders, and reply drafts.
 - **Notes, Tasks + Calendar** — reminders, todos, scheduled agent tasks, and CalDAV sync.
 - **Extras** — gallery/image editor, themes, uploads, web search, presets, sessions, and 2FA.
+
+## Supported Providers
+
+| Provider | Text (LLM) | Image Generation | Notes |
+|---|---|---|---|
+| OpenAI | GPT-4o, GPT-5, o3, o4-mini | DALL-E 3, GPT-Image 1/1.5 | Full support |
+| Anthropic | Claude Sonnet/Opus/Haiku 4 | — | Full support |
+| **MiniMax** | MiniMax-M3, M2.7, M2.5 | **image-01** (native) | Global (`minimax.io`) + China (`minimaxi.com`) |
+| DeepSeek | DeepSeek Chat, Reasoner | — | Full support |
+| Groq | Llama, Mixtral | — | Full support |
+| Mistral | Mistral Large/Medium/Small | — | Full support |
+| Ollama | Local models | Local diffusion | Self-hosted |
+| OpenRouter | 200+ models | varies | Aggregator |
+| Google Gemini | Gemini 2.5 | — | Via API |
+| xAI | Grok | — | Full support |
+
+### MiniMax Integration
+
+MiniMax is fully integrated as a native provider:
+
+- **Text**: MiniMax-M3 (1M context, thinking, multimodal), M2.7, M2.5 — via OpenAI-compatible API
+- **Image**: `image-01` — native support with `aspect_ratio`, `seed`, `n=1-9`, `prompt_optimizer`
+- **Regions**: Global (`api.minimax.io`) and China (`api.minimaxi.com`)
+- **Setup**: Settings → Add Models → MiniMax → paste API key
+
+```bash
+# Slash command to setup
+/setup minimax sk-your-api-key
+```
 
 ## Demo
 
